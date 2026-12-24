@@ -1,4 +1,4 @@
-# CUSSES
+# TETRIS
 
 Game xếp khối viết bằng Python, chơi trong cửa sổ trên máy tính. Người chơi đăng ký, đăng nhập, và điểm từng ván được lưu trong MySQL để xếp hạng.
 
