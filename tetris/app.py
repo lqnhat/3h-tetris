@@ -10,6 +10,7 @@ from .game import HEIGHT, HIDDEN, ROTATIONS, ROWS, WIDTH, Game
 W, H = 960, 720
 CELL = 32
 BOARD = pygame.Rect((W - WIDTH * CELL) // 2, (H - HEIGHT * CELL) // 2, WIDTH * CELL, HEIGHT * CELL)
+LEFT_X, RIGHT_X, SIDE_W = 64, 688, 208
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,9 @@ REPEATING = {pygame.K_LEFT: ('move', -1), pygame.K_a: ('move', -1),
              pygame.K_DOWN: ('soft_drop',), pygame.K_s: ('soft_drop',)}
 ONCE = {pygame.K_UP: ('rotate', 1), pygame.K_x: ('rotate', 1), pygame.K_w: ('rotate', 1),
         pygame.K_z: ('rotate', -1)}         # ngày sau: phím C giữ khối (27/12)
+
+KEY_HELP = (('Left / Right', 'move'), ('Down', 'soft drop'), ('Up / X', 'rotate'), ('Z', 'rotate back'),
+            ('Space', 'hard drop'), ('C', 'hold'), ('P / Esc / Q', 'pause'), ('T', 'change look'), ('N', 'sound'))
 
 
 # ------------------------------------------------------------------- tiles
@@ -189,6 +193,7 @@ class App:
         self.theme = THEMES[0]
         self.art = Art(self.theme)
         self.level = 1
+        self.best = 0                    # ngày sau: self.best = database.load_best()
         self.held = {}                   # key -> time of its next repeat
         self.running = True
         self.start()                     # ngày sau: mở menu trước, chưa vào ván ngay (26/12)
@@ -198,6 +203,11 @@ class App:
         # ngày sau: lưu ván cũ trước khi tạo ván mới (26/12)
         self.game = Game(self.level, now=time.monotonic())
         self.held.clear()
+
+    def next_theme(self):
+        # ngày sau: self.sound.play('click') (27/12)
+        self.theme = THEMES[(THEMES.index(self.theme) + 1) % len(THEMES)]
+        self.art.use(self.theme)
 
     # --------------------------------------------------------------- input
     def handle(self, event, now):
@@ -213,6 +223,8 @@ class App:
         game = self.game
         if key == pygame.K_SPACE:
             game.hard_drop()                # ngày sau: rung khi thả mạnh (26/12)
+        elif key == pygame.K_t:
+            self.next_theme()
         elif key in ONCE:
             name, *args = ONCE[key]
             getattr(game, name)(*args)
@@ -237,6 +249,7 @@ class App:
         # self.surf.fill((62, 88, 182))       # ngày sau: nền chuyển màu theo giao diện (phần vẽ của Phát)
         self.surf.blit(self.art.background, (0, 0))
         self.draw_board(now)
+        self.draw_sides()
 
     def draw_board(self, now):
         game, surf = self.game, self.surf
@@ -259,10 +272,40 @@ class App:
 
         piece = game.piece
         if piece and not game.flash_rows:
-            # ngày sau: vẽ khối bóng (25/12)
+            if not game.over:
+                for x, y in piece.cells(y=game.ghost_y()):
+                    if y >= HIDDEN:
+                        pygame.draw.rect(surf, self.theme.colors[piece.kind],
+                                         pygame.Rect(cell_pos(x, y), (CELL, CELL)).inflate(-6, -6), 2, 3)
             for x, y in piece.cells():
                 if y >= HIDDEN:
                     surf.blit(self.art.tile(piece.kind), cell_pos(x, y))
+
+    def draw_sides(self):
+        art, surf, game = self.art, self.surf, self.game
+        art.text(surf, 'Hold', (LEFT_X, 40), 20, self.theme.muted)
+        pygame.draw.rect(surf, self.theme.panel, (LEFT_X, 70, SIDE_W, 96), border_radius=4)
+        if game.hold:
+            art.piece(surf, game.hold, (LEFT_X + SIDE_W // 2, 118), 28, 255 if game.can_hold else 90)
+
+        art.text(surf, 'Score', (LEFT_X, 200), 20, self.theme.muted)
+        art.text(surf, f'{game.score:,}', (LEFT_X, 222), 46, bold=True)
+        for i, (label, value) in enumerate((('Best', f'{max(self.best, game.score):,}'),
+                                            ('Level', game.level), ('Lines', game.lines))):
+            y = 306 + i * 40
+            art.text(surf, label, (LEFT_X, y), 20, self.theme.muted)
+            art.text(surf, str(value), (LEFT_X + SIDE_W, y), 22, bold=True, anchor='topright')
+        if game.message:
+            art.text(surf, game.message, (LEFT_X, 456), 26, self.theme.accent, True)
+
+        art.text(surf, 'Next', (RIGHT_X, 40), 20, self.theme.muted)
+        pygame.draw.rect(surf, self.theme.panel, (RIGHT_X, 70, SIDE_W, 270), border_radius=4)
+        for i, kind in enumerate(game.next_kinds):
+            art.piece(surf, kind, (RIGHT_X + SIDE_W // 2, 122 + i * 84), 28 if i == 0 else 22)
+        for i, (key, what) in enumerate(KEY_HELP):
+            art.text(surf, key, (RIGHT_X, 364 + i * 28), 18)
+            art.text(surf, what, (RIGHT_X + 112, 364 + i * 28), 18, self.theme.muted)
+        # ngày sau: self.button('Pause', (RIGHT_X, 632, SIDE_W, 44), lambda: self.pause() if not game.over else None)
 
 
 def main():
