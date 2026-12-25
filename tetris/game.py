@@ -43,7 +43,20 @@ def _all_rotations(kind):
 # ROTATIONS[kind][r] = cells of rotation r (0..3), computed once.
 ROTATIONS = {kind: _all_rotations(kind) for kind in KINDS}
 
+# Offsets tried in order when a rotation does not fit ("wall kicks"),
+# so a piece can still turn next to a wall or the stack.
+KICKS = ((0, 0), (-1, 0), (1, 0), (0, -1), (-2, 0), (2, 0), (-1, -1), (1, -1))
+
+LOCK_DELAY = 0.5            # seconds a piece may slide on the ground before it locks
+MAX_LOCK_RESETS = 15        # moves that restart the lock delay (no endless spinning)
 PREVIEW = 3                 # pieces shown in the NEXT panel
+LINES_PER_LEVEL = 10
+MAX_LEVEL = 20
+
+
+def gravity_interval(level):
+    """Seconds between two one-row falls at a level (0.8 s at level 1)."""
+    return max(0.03, 0.8 * 0.83 ** (level - 1))
 
 
 class Piece:
@@ -64,7 +77,7 @@ class Game:
 
     def __init__(self, start_level=1, rng=None, now=0.0):
         self.rng = rng or random.Random()
-        self.start_level = start_level   # ngày sau: giới hạn trong 1..MAX_LEVEL (26/12)
+        self.start_level = max(1, min(MAX_LEVEL, start_level))
         self.grid = [[None] * WIDTH for _ in range(ROWS)]
         self.score = 0
         self.lines = 0
@@ -90,9 +103,18 @@ class Game:
 
     # ------------------------------------------------------------------ info
     @property
+    def level(self):
+        return min(MAX_LEVEL, self.start_level + self.lines // LINES_PER_LEVEL)
+
+    @property
     def next_kinds(self):
         self._fill_queue()
         return self.queue[:PREVIEW]
+
+    @property
+    def active(self):
+        return (self.piece is not None and not self.over and not self.paused
+                and not self.flash_rows)
 
     def fits(self, cells):
         grid = self.grid
@@ -101,6 +123,71 @@ class Game:
                     or grid[y][x] is not None):
                 return False
         return True
+
+    def ghost_y(self):
+        """Row where the current piece would land."""
+        p = self.piece
+        y = p.y
+        while self.fits(p.cells(y=y + 1)):
+            y += 1
+        return y
+
+    def next_deadline(self):
+        """Earliest moment tick() has something to do, or None."""
+        if self.over or self.paused or self.piece is None:
+            return None
+        # ngày sau: tính thêm giờ xoá hàng và giờ tắt thông báo (26/12)
+        return self.lock_at if self.lock_at is not None else self.next_fall
+
+    # ------------------------------------------------------------- actions
+    # ngày sau: ghi sự kiện âm thanh trong move, rotate, hard_drop (27/12)
+    def move(self, dx):
+        if self.active and self._try(dx, 0):
+            self._after_shift()
+            return True
+        return False
+
+    def rotate(self, direction=1):
+        """direction 1 = clockwise, -1 = counter-clockwise."""
+        if not self.active or self.piece.kind == 'O':
+            return False
+        for dx, dy in KICKS:
+            if self._try(dx, dy, direction):
+                self._after_shift()
+                return True
+        return False
+
+    def soft_drop(self):
+        if not self.active:
+            return False
+        if self._try(0, 1):
+            self.next_fall = self.now + gravity_interval(self.level)
+            self._update_ground()
+            return True
+        return False
+
+    def hard_drop(self):
+        if not self.active:
+            return 0
+        rows = 0
+        while self._try(0, 1):
+            rows += 1
+        self._lock()
+        return rows
+
+    def tick(self, now):
+        """Advance the clock: gravity and lock delay."""
+        self.now = now
+        if not self.active:         # ngày sau: xoá hàng đang chớp, tắt thông báo (26/12)
+            return
+        if self.lock_at is not None:
+            if now >= self.lock_at:
+                self._lock()
+            return
+        if now >= self.next_fall:
+            if self._try(0, 1):
+                self.next_fall = now + gravity_interval(self.level)
+            self._update_ground()
 
     # ------------------------------------------------------------ internals
     def _fill_queue(self):
@@ -124,4 +211,40 @@ class Game:
         self.piece = piece
         self.lock_at = None
         self.lock_resets = 0
-        # ngày sau: hẹn giờ rơi và kiểm tra chạm đáy (25/12)
+        self.next_fall = self.now + gravity_interval(self.level)
+        self._update_ground()
+
+    def _try(self, dx, dy, drot=0):
+        p = self.piece
+        rot = (p.rot + drot) % 4
+        if self.fits(p.cells(rot, p.x + dx, p.y + dy)):
+            p.rot, p.x, p.y = rot, p.x + dx, p.y + dy
+            return True
+        return False
+
+    def _grounded(self):
+        return not self.fits(self.piece.cells(y=self.piece.y + 1))
+
+    def _update_ground(self):
+        if self._grounded():
+            if self.lock_at is None:        # once the extra moves are used up, it locks at once
+                used_up = self.lock_resets >= MAX_LOCK_RESETS
+                self.lock_at = self.now + (0 if used_up else LOCK_DELAY)
+        else:
+            if self.lock_at is not None:
+                self.next_fall = self.now + gravity_interval(self.level)
+            self.lock_at = None
+
+    def _after_shift(self):
+        if self.lock_at is not None and self.lock_resets < MAX_LOCK_RESETS:
+            self.lock_resets += 1
+            self.lock_at = self.now + LOCK_DELAY
+        self._update_ground()
+
+    def _lock(self):
+        for x, y in self.piece.cells():
+            self.grid[y][x] = self.piece.kind
+        self.piece = None
+        self.lock_at = None
+        # ngày sau: xoá hàng đầy, tính điểm, thua khi khối khoá trên hàng ẩn (26/12)
+        self._spawn()
