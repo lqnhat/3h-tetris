@@ -8,7 +8,6 @@ import pygame
 
 from . import database
 from .game import HEIGHT, HIDDEN, MAX_LEVEL, ROTATIONS, ROWS, WIDTH, Game
-from .sound import Sound
 
 W, H = 960, 720
 CELL = 32
@@ -66,7 +65,7 @@ REPEATING = {pygame.K_LEFT: ('move', -1), pygame.K_a: ('move', -1),
              pygame.K_RIGHT: ('move', 1), pygame.K_d: ('move', 1),
              pygame.K_DOWN: ('soft_drop',), pygame.K_s: ('soft_drop',)}
 ONCE = {pygame.K_UP: ('rotate', 1), pygame.K_x: ('rotate', 1), pygame.K_w: ('rotate', 1),
-        pygame.K_z: ('rotate', -1), pygame.K_c: ('hold_piece',)}
+        pygame.K_z: ('rotate', -1)}         # ngày sau: phím C giữ khối (27/12)
 
 KEY_HELP = (('Left / Right', 'move'), ('Down', 'soft drop'), ('Up / X', 'rotate'), ('Z', 'rotate back'),
             ('Space', 'hard drop'), ('C', 'hold'), ('P / Esc / Q', 'pause'), ('T', 'change look'), ('N', 'sound'))
@@ -195,7 +194,7 @@ class App:
         self.surf = surface
         self.theme = THEMES[0]
         self.art = Art(self.theme)
-        self.sound = Sound()
+        # ngày sau: âm thanh (27/12)
         database.setup()
         self.user = None
         self.name, self.password, self.field = '', '', 'name'
@@ -213,7 +212,7 @@ class App:
 
     # ------------------------------------------------------------- actions
     def start(self):
-        self.sound.play('click')
+        # ngày sau: âm thanh (27/12)
         self.save()
         self.old_best = self.best
         self.game = Game(self.level, now=time.monotonic())
@@ -221,7 +220,7 @@ class App:
         self.held.clear()
 
     def to_menu(self):
-        self.sound.play('click')
+        # ngày sau: âm thanh (27/12)
         self.save()
         self.game = None
 
@@ -233,7 +232,7 @@ class App:
         return self.user is None and database.using_database()
 
     def log_in(self, new_player=False):
-        self.sound.play('click')
+        # ngày sau: âm thanh (27/12)
         action = database.register if new_player else database.login
         ok, self.notice = action(self.name, self.password)
         if ok:
@@ -242,15 +241,15 @@ class App:
             self.password = ''
 
     def log_out(self):
-        self.sound.play('click')
+        # ngày sau: âm thanh (27/12)
         self.user, self.password, self.field, self.notice = None, '', 'name', ''
 
     def open_ranking(self):
-        self.sound.play('click')
+        # ngày sau: âm thanh (27/12)
         self.rows = database.ranking()
 
     def close_ranking(self):
-        self.sound.play('click')
+        # ngày sau: âm thanh (27/12)
         self.rows = None
 
     def save(self):
@@ -262,20 +261,16 @@ class App:
         database.save_game(game.score, game.lines, game.level, self.user or 'Player')
 
     def change_level(self, step):
-        self.sound.play('click')
+        # ngày sau: âm thanh (27/12)
         self.level = max(1, min(MAX_LEVEL, self.level + step))
 
     def next_theme(self):
-        self.sound.play('click')
+        # ngày sau: âm thanh (27/12)
         self.theme = THEMES[(THEMES.index(self.theme) + 1) % len(THEMES)]
         self.art.use(self.theme)
 
-    def next_sound(self):
-        self.sound.next_mode()
-        self.sound.play('click')
-
     def pause(self):
-        self.sound.play('click')
+        # ngày sau: âm thanh (27/12)
         self.game.toggle_pause()
         self.held.clear()
 
@@ -325,8 +320,6 @@ class App:
                 self.close_ranking()
         elif key == pygame.K_t:
             self.next_theme()
-        elif key == pygame.K_n:
-            self.next_sound()
         elif game is None:
             if enter or key == pygame.K_SPACE:
                 self.start()
@@ -366,9 +359,9 @@ class App:
 
     # -------------------------------------------------------------- update
     def update(self, now):
+        # ngày sau: âm thanh (27/12)
         game = self.game
         if game is None:
-            self.sound.music('stop')
             return
         game.tick(now)
         for key, due in list(self.held.items()):
@@ -376,9 +369,7 @@ class App:
                 name, *args = REPEATING[key]
                 getattr(game, name)(*args)
                 self.held[key] = now + REPEAT_RATE
-        for event in game.take_events():
-            self.sound.play(event)
-        self.sound.music('stop' if game.over else 'pause' if game.paused else 'play')
+        # ngày sau: sự kiện âm thanh từ game.take_events() (27/12)
         if game.over:
             self.save()
 
@@ -443,10 +434,7 @@ class App:
         for i, (key, what) in enumerate(KEY_HELP):
             art.text(surf, key, (RIGHT_X, 364 + i * 28), 18)
             art.text(surf, what, (RIGHT_X + 112, 364 + i * 28), 18, self.theme.muted)
-        pause_rect = pygame.Rect(RIGHT_X, 632, SIDE_W, 44)
-        pygame.draw.rect(surf, self.theme.button, pause_rect, border_radius=8)
-        art.text(surf, 'Pause', pause_rect.center, 22, self.theme.button_text, False, 'center')
-        self.buttons.append((pause_rect, lambda: self.pause() if not game.over else None))
+        # ngày sau: self.button('Pause', (RIGHT_X, 632, SIDE_W, 44), lambda: self.pause() if not game.over else None)
 
 
 def main():
