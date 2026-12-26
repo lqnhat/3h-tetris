@@ -1,6 +1,6 @@
-"""Kết nối MySQL, người chơi và điểm cao nhất.
+"""Người chơi, điểm của từng ván và bảng xếp hạng.
 
-Có MySQL thì dữ liệu nằm trong hai bảng `players` và `games`
+Có MySQL thì người chơi nằm trong bảng `players`, mỗi ván là một dòng trong bảng `games`
 (tạo bởi database/init.sql, hoặc bởi setup() nếu volume MySQL tạo từ trước khi có bảng).
 Không có MySQL thì chỉ lưu điểm cao nhất vào file ~/.terris_best.json, để game không bao giờ dừng vì lỗi lưu.
 
@@ -94,9 +94,12 @@ def login(name, password):
     return True, f'Welcome back, {name}!'
 
 
-def load_best():
-    """Điểm cao nhất: hỏi MySQL trước, không có thì đọc file."""
-    rows = run_sql('SELECT MAX(score) FROM games')
+def load_best(player=None):
+    """Điểm cao nhất của một người chơi (hoặc của mọi người nếu không ghi tên)."""
+    if player:
+        rows = run_sql('SELECT MAX(score) FROM games WHERE player = %s', (player,))
+    else:
+        rows = run_sql('SELECT MAX(score) FROM games')
     if rows is not None:
         return rows[0][0] or 0
     try:
@@ -104,6 +107,19 @@ def load_best():
             return max(0, int(json.load(f).get('best', 0)))
     except (OSError, ValueError, AttributeError, TypeError, OverflowError):
         return 0
+
+
+def save_game(score, lines, level, player='Player'):
+    """Lưu một ván vào MySQL; nếu không được thì giữ điểm cao nhất trong file."""
+    sql = 'INSERT INTO games (player, score, lines_cleared, level) VALUES (%s, %s, %s, %s)'
+    if run_sql(sql, (player[:20], score, lines, level)) is None:
+        save_best(score)
+
+
+def ranking(limit=10):
+    """Bảng xếp hạng: mỗi người một dòng (tên, điểm cao nhất, số ván đã chơi)."""
+    return run_sql('SELECT player, MAX(score) AS best, COUNT(*) FROM games '
+                   'GROUP BY player ORDER BY best DESC LIMIT %s', (limit,)) or []
 
 
 def save_best(score):
