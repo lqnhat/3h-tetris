@@ -1,13 +1,15 @@
 """Cửa sổ game (pygame-ce): khung chương trình và vòng lặp game."""
 
+import math
 import os
+import random
 import time
 from dataclasses import dataclass
 
 import pygame
 
 from . import database
-from .game import HEIGHT, HIDDEN, MAX_LEVEL, ROTATIONS, ROWS, WIDTH, Game
+from .game import (FLASH_TIME, HEIGHT, HIDDEN, KINDS, MAX_LEVEL, ROTATIONS, ROWS, WIDTH, Game)
 
 W, H = 960, 720
 CELL = 32
@@ -66,6 +68,12 @@ REPEATING = {pygame.K_LEFT: ('move', -1), pygame.K_a: ('move', -1),
              pygame.K_DOWN: ('soft_drop',), pygame.K_s: ('soft_drop',)}
 ONCE = {pygame.K_UP: ('rotate', 1), pygame.K_x: ('rotate', 1), pygame.K_w: ('rotate', 1),
         pygame.K_z: ('rotate', -1)}         # ngày sau: phím C giữ khối (27/12)
+
+TITLE, TITLE_KINDS = 'CUSSES', 'LOTZIS'
+FONT = {'C': (' ###', '#   ', '#   ', '#   ', ' ###'),
+        'U': ('#  #', '#  #', '#  #', '#  #', ' ## '),
+        'S': (' ###', '#   ', ' ## ', '   #', '### '),
+        'E': ('####', '#   ', '### ', '#   ', '####')}
 
 KEY_HELP = (('Left / Right', 'move'), ('Down', 'soft drop'), ('Up / X', 'rotate'), ('Z', 'rotate back'),
             ('Space', 'hard drop'), ('C', 'hold'), ('P / Esc / Q', 'pause'), ('T', 'change look'), ('N', 'sound'))
@@ -206,9 +214,13 @@ class App:
         self.old_best = self.best
         self.recorded = False
         self.held = {}                   # key -> time of its next repeat
+        self.shards = []
+        self.shake_until = 0.0
+        self.flashing = False
         self.buttons = []                # (rect, action)
         self.mouse = (-1, -1)
         self.running = True
+        self.last = time.monotonic()
 
     # ------------------------------------------------------------- actions
     def start(self):
@@ -218,6 +230,8 @@ class App:
         self.game = Game(self.level, now=time.monotonic())
         self.recorded = False
         self.held.clear()
+        self.shards.clear()
+        self.flashing = False
 
     def to_menu(self):
         # ngày sau: âm thanh (27/12)
@@ -346,7 +360,8 @@ class App:
         elif key in (pygame.K_p, pygame.K_ESCAPE, pygame.K_q):
             self.pause()
         elif key == pygame.K_SPACE:
-            game.hard_drop()
+            if game.hard_drop() > 2:
+                self.shake_until = now + 0.1
         elif key in ONCE:
             name, *args = ONCE[key]
             getattr(game, name)(*args)
@@ -358,6 +373,13 @@ class App:
     # -------------------------------------------------------------- update
     def update(self, now):
         # ngày sau: âm thanh (27/12)
+        dt, self.last = min(0.05, now - self.last), now
+        for s in self.shards:
+            s['vy'] += 1500 * dt
+            s['x'] += s['vx'] * dt
+            s['y'] += s['vy'] * dt
+            s['life'] -= dt
+        self.shards = [s for s in self.shards if s['life'] > 0]
         game = self.game
         if game is None:
             return
@@ -367,21 +389,139 @@ class App:
                 name, *args = REPEATING[key]
                 getattr(game, name)(*args)
                 self.held[key] = now + REPEAT_RATE
+        if game.flash_rows and not self.flashing:
+            self.break_rows()
+        self.flashing = bool(game.flash_rows)
         # ngày sau: sự kiện âm thanh từ game.take_events() (27/12)
         if game.over:
             self.save()
+
+    def break_rows(self):
+        for y in self.game.flash_rows:
+            for x, kind in enumerate(self.game.grid[y]):
+                for _ in range(3):
+                    self.shards.append({
+                        'x': BOARD.x + (x + random.random()) * CELL,
+                        'y': BOARD.y + (y - HIDDEN + random.random()) * CELL,
+                        'vx': random.uniform(-220, 220), 'vy': random.uniform(-420, -60),
+                        'size': random.randint(5, 11), 'color': self.theme.colors[kind],
+                        'life': random.uniform(.5, .9)})
 
     # ------------------------------------------------------------- drawing
     def draw(self, now):
         self.buttons = []
         self.surf.blit(self.art.background, (0, 0))
-        if self.game is not None:
+        if self.on_login_page():
+            self.draw_login(now)
+        elif self.rows is not None:
+            self.draw_ranking()
+        elif self.game is None:
+            self.draw_menu()
+        else:
             self.draw_board(now)
             self.draw_sides()
+            for s in self.shards:
+                pygame.draw.rect(self.surf, s['color'], (s['x'], s['y'], s['size'], s['size']))
+            if self.game.over:
+                self.draw_game_over()
+            elif self.game.paused:
+                self.draw_card('Paused', [], (('Resume', self.pause), ('Restart', self.start),
+                                              ('Menu', self.to_menu), ('Q - Quit', self.quit)))
+
+    def button(self, text, rect, action, primary=False):
+        rect = pygame.Rect(rect)
+        hover = rect.collidepoint(self.mouse)
+        fill = self.theme.accent if primary else self.theme.button
+        if hover:
+            fill = tuple(min(255, v + 18) for v in fill)
+        pygame.draw.rect(self.surf, fill, rect, border_radius=8)
+        self.art.text(self.surf, text, rect.center, 22,
+                      self.theme.accent_text if primary else self.theme.button_text, primary, 'center')
+        self.buttons.append((rect, action))
+
+    def draw_title(self, top):
+        size = 24
+        left = (W - (len(TITLE) * 5 - 1) * size) // 2
+        for i, (letter, kind) in enumerate(zip(TITLE, TITLE_KINDS)):
+            for y, bits in enumerate(FONT[letter]):
+                for x, bit in enumerate(bits):
+                    if bit == '#':
+                        self.surf.blit(self.art.tile(kind, size), (left + (i * 5 + x) * size, top + y * size))
+
+    def draw_floor(self):
+        """A tiled floor along the bottom of the wall."""
+        pygame.draw.rect(self.surf, self.theme.panel, (0, 568, W, 8))
+        for row in range(3):
+            for col in range(W // 48):
+                self.surf.blit(self.art.tile(KINDS[(col + row * 3) % 7], 48), (col * 48, 576 + row * 48))
+
+    def draw_login(self, now):
+        art, x = self.art, W // 2 - 168
+        self.draw_title(64)
+        for label, field, top in (('Name', 'name', 214), ('Password', 'password', 300)):
+            art.text(self.surf, label, (x, top), 18, self.theme.muted)
+            box = pygame.Rect(x, top + 24, 336, 48)
+            active = self.field == field
+            pygame.draw.rect(self.surf, self.theme.board, box, border_radius=8)
+            pygame.draw.rect(self.surf, self.theme.accent if active else self.theme.grid, box, 2, border_radius=8)
+            text = self.name if field == 'name' else '•' * len(self.password)
+            caret = '|' if active and int(now * 2) % 2 == 0 else ''     # con trỏ nhấp nháy
+            art.text(self.surf, text + caret, (box.x + 14, box.centery), 22, anchor='midleft')
+            self.buttons.append((box, lambda f=field: setattr(self, 'field', f)))   # bấm vào ô để gõ
+        self.button('Log in', (x, 396, 336, 52), self.log_in, primary=True)
+        self.button('Sign up', (x, 460, 162, 44), lambda: self.log_in(new_player=True))
+        self.button('Esc - Quit', (x + 174, 460, 162, 44), self.quit)
+        art.text(self.surf, self.notice, (W // 2, 528), 18, self.theme.accent, True, 'center')
+        art.text(self.surf, 'Tab: next box,  Enter: log in,  Esc: quit', (W // 2, 556), 17,
+                 self.theme.muted, anchor='center')
+        self.draw_floor()
+
+    def draw_menu(self):
+        art, surf = self.art, self.surf
+        if self.user:
+            art.text(surf, self.user, (W - 160, 34), 20, bold=True, anchor='midright')
+            self.button('Log out', (W - 148, 14, 128, 40), self.log_out)
+        self.draw_title(96)
+        art.text(surf, f'Best score  {self.best:,}', (W // 2, 256), 22, self.theme.muted, anchor='center')
+        where = 'Saved in MySQL' if database.using_database() else 'No database: saving to a file'
+        art.text(surf, where, (W // 2, 282), 16, self.theme.muted, anchor='center')
+        art.text(surf, f'Start at level {self.level}', (W // 2, 330), 24, anchor='center')
+        self.button('−', (W // 2 - 168, 308, 44, 44), lambda: self.change_level(-1))
+        self.button('+', (W // 2 + 124, 308, 44, 44), lambda: self.change_level(1))
+        self.button('Play', (W // 2 - 168, 376, 336, 56), self.start, primary=True)
+        self.button(f'Look: {self.theme.name}', (W // 2 - 168, 444, 162, 44), self.next_theme)
+        # ngày sau: âm thanh (27/12)
+        self.button('L - Ranking', (W // 2 - 168, 500, 162, 44), self.open_ranking)
+        self.button('Q - Quit', (W // 2 + 6, 500, 162, 44), self.quit)
+        art.text(surf, 'Enter to play,  Left / Right for level,  Q to quit',
+                 (W // 2, 556), 17, self.theme.muted, anchor='center')
+        self.draw_floor()
+
+    def draw_ranking(self):
+        art, surf = self.art, self.surf
+        art.text(surf, 'Ranking', (W // 2, 70), 44, bold=True, anchor='center')
+        table = pygame.Rect(W // 2 - 260, 120, 520, 440)
+        pygame.draw.rect(surf, self.theme.panel, table, border_radius=10)
+        columns = ((table.x + 30, '#'), (table.x + 80, 'Player'), (table.x + 340, 'Best'), (table.x + 450, 'Games'))
+        for cx, title in columns:
+            art.text(surf, title, (cx, 140), 18, self.theme.muted, True)
+        if not self.rows:
+            text = 'No games yet' if database.using_database() else 'Needs MySQL (no database connection)'
+            art.text(surf, text, (W // 2, 300), 20, self.theme.muted, anchor='center')
+        for i, (player, best, games) in enumerate(self.rows):
+            y = 178 + i * 37
+            if player == self.user:                     # dòng của người đang chơi
+                pygame.draw.rect(surf, self.theme.button, (table.x + 12, y - 6, table.w - 24, 34), border_radius=6)
+            color = self.theme.accent if i < 3 else self.theme.text
+            for (cx, _), value in zip(columns, (i + 1, player, f'{best:,}', games)):
+                art.text(surf, str(value), (cx, y), 20, color, i < 3)
+        self.button('Back (Esc)', (W // 2 - 168, 592, 336, 48), self.close_ranking, primary=True)
+        art.text(surf, 'Q to quit', (W // 2, 664), 17, self.theme.muted, anchor='center')
 
     def draw_board(self, now):
         game, surf = self.game, self.surf
-        board = BOARD
+        shake = round(5 * math.sin(now * 90)) if now < self.shake_until else 0
+        board = BOARD.move(0, shake)
         pygame.draw.rect(surf, self.theme.panel, board.inflate(20, 20), border_radius=6)
         pygame.draw.rect(surf, self.theme.board, board)
         for x in range(1, WIDTH):
@@ -393,6 +533,11 @@ class App:
             return board.x + x * CELL, board.y + (y - HIDDEN) * CELL
 
         for y in range(HIDDEN, ROWS):
+            if y in game.flash_rows:                # full rows shrink away while the shards fly
+                left = max(0.0, (game.flash_until - game.now) / FLASH_TIME)
+                h = int(CELL * min(1.0, left))
+                pygame.draw.rect(surf, self.theme.accent, (board.x, cell_pos(0, y)[1] + (CELL - h) // 2, board.w, h))
+                continue
             for x, kind in enumerate(game.grid[y]):
                 if kind:
                     surf.blit(self.art.tile(kind), cell_pos(x, y))
@@ -432,7 +577,33 @@ class App:
         for i, (key, what) in enumerate(KEY_HELP):
             art.text(surf, key, (RIGHT_X, 364 + i * 28), 18)
             art.text(surf, what, (RIGHT_X + 112, 364 + i * 28), 18, self.theme.muted)
-        # ngày sau: self.button('Pause', (RIGHT_X, 632, SIDE_W, 44), lambda: self.pause() if not game.over else None)
+        self.button('Pause', (RIGHT_X, 632, SIDE_W, 44), lambda: self.pause() if not game.over else None)
+
+    def draw_game_over(self):
+        game = self.game
+        lines = [f'{game.score:,} points', f'{game.lines} lines, level {game.level}']
+        if game.score > self.old_best:
+            lines.append('New best score!')
+        self.draw_card('Game over', lines, (('Play again', self.start), ('Menu', self.to_menu),
+                                                ('Q - Quit', self.quit)))
+
+    def draw_card(self, title, lines, choices):
+        shade = pygame.Surface((W, H), pygame.SRCALPHA)
+        shade.fill((*self.theme.panel, 170))
+        self.surf.blit(shade, (0, 0))
+        self.buttons = []                           # what is behind the card is not clickable
+        height = 104 + 32 * len(lines) + 56 * len(choices)
+        card = pygame.Rect(0, 0, 288, height)
+        card.center = BOARD.center
+        pygame.draw.rect(self.surf, self.theme.card, card, border_radius=10)
+        self.art.text(self.surf, title, (card.centerx, card.y + 44), 34, self.theme.card_text, True, 'center')
+        y = card.y + 92
+        for line in lines:
+            self.art.text(self.surf, line, (card.centerx, y), 20, self.theme.card_text, anchor='center')
+            y += 32
+        y -= 8
+        for i, (text, action) in enumerate(choices):
+            self.button(text, (card.x + 24, y + i * 56, card.w - 48, 46), action, primary=i == 0)
 
 
 def main():
