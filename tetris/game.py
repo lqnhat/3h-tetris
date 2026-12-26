@@ -103,7 +103,7 @@ class Game:
         self.flash_until = 0.0
         self.message = ''
         self.message_until = 0.0
-        # ngày sau: self.events, danh sách sự kiện cho âm thanh (27/12)
+        self.events = []          # what happened since the last take_events(), for the sounds
         self.version = 0          # bumped on every visible change; the UI redraws only then
         self._spawn()
 
@@ -151,11 +151,19 @@ class Game:
             times.append(self.message_until)
         return min(times) if times else None
 
+    def take_events(self):
+        """Return the events since the last call, oldest first, and forget them.
+
+        Names: move, rotate, hold, drop, lock, clear1 to clear4, level, over.
+        """
+        events, self.events = self.events, []
+        return events
+
     # ------------------------------------------------------------- actions
-    # ngày sau: ghi sự kiện âm thanh trong move, rotate, hard_drop (27/12)
     def move(self, dx):
         if self.active and self._try(dx, 0):
             self._after_shift()
+            self.events.append('move')
             return True
         return False
 
@@ -166,6 +174,7 @@ class Game:
         for dx, dy in KICKS:
             if self._try(dx, dy, direction):
                 self._after_shift()
+                self.events.append('rotate')
                 return True
         return False
 
@@ -184,8 +193,19 @@ class Game:
         rows = 0
         while self._try(0, 1):
             rows += 1
+        self.events.append('drop')
         self._lock()
         return rows
+
+    def hold_piece(self):
+        """Keep the current piece for later, or swap it with the kept one (once per piece)."""
+        if not self.active or not self.can_hold:
+            return False
+        self.events.append('hold')
+        kept, self.hold = self.hold, self.piece.kind
+        self.can_hold = False
+        self._spawn(kept)         # nothing kept yet: the next piece comes from the queue
+        return True
 
     def toggle_pause(self):
         if self.over:
@@ -245,6 +265,7 @@ class Game:
             if not self.fits(piece.cells()):
                 self.piece = piece
                 self.over = True
+                self.events.append('over')
                 return
         self.piece = piece
         self.lock_at = None
@@ -285,9 +306,11 @@ class Game:
             self.grid[y][x] = self.piece.kind
         self.piece = None
         self.lock_at = None
-        # ngày sau: cho giữ khối lại, ghi sự kiện khoá, xoá hàng, thua (27/12)
+        self.can_hold = True
+        self.events.append('lock')
         if all(y < HIDDEN for _, y in cells):
             self.over = True
+            self.events.append('over')
             return
         full = [y for y in range(ROWS) if None not in self.grid[y]]
         if full:
@@ -296,6 +319,7 @@ class Game:
             self.flash_rows = full
             self.flash_until = self.now + FLASH_TIME
             self._show(f'{LINE_NAMES[len(full)]} +{gained}')
+            self.events.append(f'clear{len(full)}')
         else:
             self._spawn()
 
@@ -308,6 +332,7 @@ class Game:
         self.flash_rows = []
         if self.level > before:
             self._show(f'LEVEL {self.level}!')
+            self.events.append('level')
         self._spawn()
 
     def _show(self, text):
