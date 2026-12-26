@@ -1,6 +1,7 @@
-"""Kết nối MySQL và lưu điểm cao nhất.
+"""Kết nối MySQL, người chơi và điểm cao nhất.
 
-Có MySQL thì dữ liệu nằm trong hai bảng `players` và `games` (tạo bởi database/init.sql).
+Có MySQL thì dữ liệu nằm trong hai bảng `players` và `games`
+(tạo bởi database/init.sql, hoặc bởi setup() nếu volume MySQL tạo từ trước khi có bảng).
 Không có MySQL thì chỉ lưu điểm cao nhất vào file ~/.terris_best.json, để game không bao giờ dừng vì lỗi lưu.
 
 Game tìm MySQL qua biến môi trường:
@@ -8,6 +9,7 @@ Game tìm MySQL qua biến môi trường:
     TERRIS_DB_PASSWORD, TERRIS_DB_NAME
 """
 
+import hashlib
 import json
 import os
 
@@ -43,6 +45,53 @@ def run_sql(sql, args=()):
         print('Không dùng được MySQL, chuyển sang lưu file:', error)
         db_ok = False
         return None
+
+
+def setup():
+    """Tạo bảng nếu chưa có. Gọi một lần khi mở game."""
+    run_sql("""CREATE TABLE IF NOT EXISTS players (
+                   id INT AUTO_INCREMENT PRIMARY KEY,
+                   name VARCHAR(20) NOT NULL UNIQUE,
+                   password_hash VARCHAR(100) NOT NULL,
+                   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+               ) DEFAULT CHARSET = utf8mb4""")
+
+
+def hash_password(password, salt=None):
+    """Không bao giờ lưu mật khẩu thật: lưu 'muối$mã băm' (PBKDF2-SHA256)."""
+    salt = salt or os.urandom(16).hex()
+    digest = hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), 100_000).hex()
+    return f'{salt}${digest}'
+
+
+def register(name, password):
+    """Tạo người chơi mới. Trả về (thành công?, thông báo)."""
+    name = name.strip()
+    if not using_database():
+        return False, 'No database connection'
+    if not 1 <= len(name) <= 20:
+        return False, 'Name must be 1 to 20 characters'
+    if len(password) < 4:
+        return False, 'Password must be at least 4 characters'
+    if run_sql('SELECT id FROM players WHERE name = %s', (name,)):
+        return False, 'This name is taken'
+    if run_sql('INSERT INTO players (name, password_hash) VALUES (%s, %s)', (name, hash_password(password))) is None:
+        return False, 'No database connection'
+    return True, f'Welcome, {name}!'
+
+
+def login(name, password):
+    """Kiểm tra tên và mật khẩu. Trả về (thành công?, thông báo)."""
+    name = name.strip()
+    if not using_database():
+        return False, 'No database connection'
+    rows = run_sql('SELECT password_hash FROM players WHERE name = %s', (name,))
+    if not rows:
+        return False, 'Wrong name or password'
+    salt = rows[0][0].split('$')[0]
+    if hash_password(password, salt) != rows[0][0]:
+        return False, 'Wrong name or password'
+    return True, f'Welcome back, {name}!'
 
 
 def load_best():
