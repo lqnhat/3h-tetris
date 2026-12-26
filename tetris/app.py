@@ -337,10 +337,8 @@ class App:
             elif key == pygame.K_q:
                 self.quit()
         elif game.paused:
-            if key in (pygame.K_p, pygame.K_ESCAPE) or enter:
+            if key in (pygame.K_r, pygame.K_p, pygame.K_ESCAPE) or enter:
                 self.pause()
-            elif key == pygame.K_r:
-                self.start()
             elif key == pygame.K_m:
                 self.to_menu()
             elif key == pygame.K_q:
