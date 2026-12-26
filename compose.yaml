@@ -1,0 +1,16 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-terris-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-terris}
+      MYSQL_USER: ${MYSQL_USER:-terris}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-terris}
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+volumes:
+  mysql-data:
