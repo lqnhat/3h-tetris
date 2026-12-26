@@ -49,7 +49,13 @@ KICKS = ((0, 0), (-1, 0), (1, 0), (0, -1), (-2, 0), (2, 0), (-1, -1), (1, -1))
 
 LOCK_DELAY = 0.5            # seconds a piece may slide on the ground before it locks
 MAX_LOCK_RESETS = 15        # moves that restart the lock delay (no endless spinning)
+FLASH_TIME = 0.2            # seconds full rows flash before they are removed
+MESSAGE_TIME = 1.2
 PREVIEW = 3                 # pieces shown in the NEXT panel
+# Only cleared rows score. Every extra row in the same clear triples the points:
+# 100, 300, 900, 2700 (times the level), so saving up for four rows is worth the risk.
+LINE_SCORES = {rows: 100 * 3 ** (rows - 1) for rows in (1, 2, 3, 4)}
+LINE_NAMES = {1: 'SINGLE', 2: 'DOUBLE', 3: 'TRIPLE', 4: 'QUAD!'}
 LINES_PER_LEVEL = 10
 MAX_LEVEL = 20
 
@@ -134,10 +140,16 @@ class Game:
 
     def next_deadline(self):
         """Earliest moment tick() has something to do, or None."""
-        if self.over or self.paused or self.piece is None:
+        if self.over or self.paused:
             return None
-        # ngày sau: tính thêm giờ xoá hàng và giờ tắt thông báo (26/12)
-        return self.lock_at if self.lock_at is not None else self.next_fall
+        times = []
+        if self.flash_rows:
+            times.append(self.flash_until)
+        elif self.piece is not None:
+            times.append(self.lock_at if self.lock_at is not None else self.next_fall)
+        if self.message:
+            times.append(self.message_until)
+        return min(times) if times else None
 
     # ------------------------------------------------------------- actions
     # ngày sau: ghi sự kiện âm thanh trong move, rotate, hard_drop (27/12)
@@ -175,10 +187,33 @@ class Game:
         self._lock()
         return rows
 
+    def toggle_pause(self):
+        if self.over:
+            return
+        if self.paused:
+            pause_time = self.now - self.paused_at
+            self.next_fall += pause_time
+            self.flash_until += pause_time
+            self.message_until += pause_time
+            if self.lock_at is not None:
+                self.lock_at += pause_time
+            self.paused = False
+        else:
+            self.paused = True
+            self.paused_at = self.now
+
     def tick(self, now):
-        """Advance the clock: gravity and lock delay."""
+        """Advance the clock: gravity, lock delay, row clearing, messages."""
         self.now = now
-        if not self.active:         # ngày sau: xoá hàng đang chớp, tắt thông báo (26/12)
+        if self.over or self.paused:
+            return
+        if self.message and now >= self.message_until:
+            self.message = ''
+        if self.flash_rows:
+            if now >= self.flash_until:
+                self._finish_clear()
+            return
+        if self.piece is None:
             return
         if self.lock_at is not None:
             if now >= self.lock_at:
@@ -207,7 +242,10 @@ class Game:
         piece = Piece(kind, 0, (WIDTH - BOX[kind]) // 2, HIDDEN - top)
         if not self.fits(piece.cells()):
             piece.y -= 1
-            # ngày sau: vẫn không vừa thì game over (26/12)
+            if not self.fits(piece.cells()):
+                self.piece = piece
+                self.over = True
+                return
         self.piece = piece
         self.lock_at = None
         self.lock_resets = 0
@@ -242,9 +280,36 @@ class Game:
         self._update_ground()
 
     def _lock(self):
-        for x, y in self.piece.cells():
+        cells = self.piece.cells()
+        for x, y in cells:
             self.grid[y][x] = self.piece.kind
         self.piece = None
         self.lock_at = None
-        # ngày sau: xoá hàng đầy, tính điểm, thua khi khối khoá trên hàng ẩn (26/12)
+        # ngày sau: cho giữ khối lại, ghi sự kiện khoá, xoá hàng, thua (27/12)
+        if all(y < HIDDEN for _, y in cells):
+            self.over = True
+            return
+        full = [y for y in range(ROWS) if None not in self.grid[y]]
+        if full:
+            gained = LINE_SCORES[len(full)] * self.level
+            self.score += gained
+            self.flash_rows = full
+            self.flash_until = self.now + FLASH_TIME
+            self._show(f'{LINE_NAMES[len(full)]} +{gained}')
+        else:
+            self._spawn()
+
+    def _finish_clear(self):
+        before = self.level
+        rows = set(self.flash_rows)
+        kept = [row for y, row in enumerate(self.grid) if y not in rows]
+        self.grid = [[None] * WIDTH for _ in rows] + kept
+        self.lines += len(rows)
+        self.flash_rows = []
+        if self.level > before:
+            self._show(f'LEVEL {self.level}!')
         self._spawn()
+
+    def _show(self, text):
+        self.message = text
+        self.message_until = self.now + MESSAGE_TIME
