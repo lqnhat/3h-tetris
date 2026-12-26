@@ -1,11 +1,13 @@
 """Cửa sổ game (pygame-ce): khung chương trình và vòng lặp game."""
 
+import os
 import time
 from dataclasses import dataclass
 
 import pygame
 
-from .game import HEIGHT, HIDDEN, ROTATIONS, ROWS, WIDTH, Game
+from . import database
+from .game import HEIGHT, HIDDEN, MAX_LEVEL, ROTATIONS, ROWS, WIDTH, Game
 
 W, H = 960, 720
 CELL = 32
@@ -192,39 +194,159 @@ class App:
         self.surf = surface
         self.theme = THEMES[0]
         self.art = Art(self.theme)
+        # ngày sau: âm thanh (27/12)
+        database.setup()
+        self.user = None
+        self.name, self.password, self.field = '', '', 'name'
+        self.notice = ''
+        self.rows = None
+        self.best = database.load_best()
         self.level = 1
-        self.best = 0                    # ngày sau: self.best = database.load_best()
+        self.game = None                 # None = menu
+        self.old_best = self.best
+        self.recorded = False
         self.held = {}                   # key -> time of its next repeat
+        self.buttons = []                # (rect, action)
+        self.mouse = (-1, -1)
         self.running = True
-        self.start()                     # ngày sau: mở menu trước, chưa vào ván ngay (26/12)
 
     # ------------------------------------------------------------- actions
     def start(self):
-        # ngày sau: lưu ván cũ trước khi tạo ván mới (26/12)
+        # ngày sau: âm thanh (27/12)
+        self.save()
+        self.old_best = self.best
         self.game = Game(self.level, now=time.monotonic())
+        self.recorded = False
         self.held.clear()
 
+    def to_menu(self):
+        # ngày sau: âm thanh (27/12)
+        self.save()
+        self.game = None
+
+    def quit(self):
+        self.save()
+        self.running = False
+
+    def on_login_page(self):
+        return self.user is None and database.using_database()
+
+    def log_in(self, new_player=False):
+        # ngày sau: âm thanh (27/12)
+        action = database.register if new_player else database.login
+        ok, self.notice = action(self.name, self.password)
+        if ok:
+            self.user = self.name.strip()
+            self.best = database.load_best(self.user)
+            self.password = ''
+
+    def log_out(self):
+        # ngày sau: âm thanh (27/12)
+        self.user, self.password, self.field, self.notice = None, '', 'name', ''
+
+    def open_ranking(self):
+        # ngày sau: âm thanh (27/12)
+        self.rows = database.ranking()
+
+    def close_ranking(self):
+        # ngày sau: âm thanh (27/12)
+        self.rows = None
+
+    def save(self):
+        game = self.game
+        if game is None or self.recorded or not (game.over or game.score > 0):
+            return
+        self.recorded = True
+        self.best = max(self.best, game.score)
+        database.save_game(game.score, game.lines, game.level, self.user or 'Player')
+
+    def change_level(self, step):
+        # ngày sau: âm thanh (27/12)
+        self.level = max(1, min(MAX_LEVEL, self.level + step))
+
     def next_theme(self):
-        # ngày sau: self.sound.play('click') (27/12)
+        # ngày sau: âm thanh (27/12)
         self.theme = THEMES[(THEMES.index(self.theme) + 1) % len(THEMES)]
         self.art.use(self.theme)
+
+    def pause(self):
+        # ngày sau: âm thanh (27/12)
+        self.game.toggle_pause()
+        self.held.clear()
 
     # --------------------------------------------------------------- input
     def handle(self, event, now):
         if event.type == pygame.QUIT:
-            self.running = False            # ngày sau: gọi quit() để lưu ván trước khi thoát (26/12)
+            self.quit()
+        elif event.type == pygame.MOUSEMOTION:
+            self.mouse = event.pos
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for rect, action in self.buttons:
+                if rect.collidepoint(event.pos):
+                    action()
+                    break
+        elif event.type == pygame.WINDOWFOCUSLOST:
+            if self.game and not self.game.paused and not self.game.over:
+                self.pause()
+        elif event.type == pygame.TEXTINPUT and self.on_login_page():
+            if self.field == 'name':
+                self.name = (self.name + event.text)[:20]
+            else:
+                self.password = (self.password + event.text)[:40]
         elif event.type == pygame.KEYUP:
             self.held.pop(event.key, None)
         elif event.type == pygame.KEYDOWN:
             self.key(event.key, now)
 
     def key(self, key, now):
-        # ngày sau: phím ở trang đăng nhập, menu, tạm dừng, game over, bảng xếp hạng (26/12)
+        enter = key in (pygame.K_RETURN, pygame.K_KP_ENTER)
         game = self.game
-        if key == pygame.K_SPACE:
-            game.hard_drop()                # ngày sau: rung khi thả mạnh (26/12)
+        if self.on_login_page():
+            if key == pygame.K_TAB:
+                self.field = 'password' if self.field == 'name' else 'name'
+            elif key == pygame.K_BACKSPACE:
+                if self.field == 'name':
+                    self.name = self.name[:-1]
+                else:
+                    self.password = self.password[:-1]
+            elif enter:
+                self.log_in()
+            elif key == pygame.K_ESCAPE:
+                self.quit()
+        elif self.rows is not None:
+            if key == pygame.K_q:
+                self.quit()
+            elif key in (pygame.K_ESCAPE, pygame.K_b) or enter:
+                self.close_ranking()
         elif key == pygame.K_t:
             self.next_theme()
+        elif game is None:
+            if enter or key == pygame.K_SPACE:
+                self.start()
+            elif key in (pygame.K_LEFT, pygame.K_RIGHT):
+                self.change_level(1 if key == pygame.K_RIGHT else -1)
+            elif key in (pygame.K_q, pygame.K_ESCAPE):
+                self.quit()
+            elif key == pygame.K_l:
+                self.open_ranking()
+        elif game.over:
+            if enter or key == pygame.K_r:
+                self.start()
+            elif key in (pygame.K_m, pygame.K_ESCAPE):
+                self.to_menu()
+            elif key == pygame.K_q:
+                self.quit()
+        elif game.paused:
+            if key in (pygame.K_r, pygame.K_p, pygame.K_ESCAPE) or enter:
+                self.pause()
+            elif key == pygame.K_m:
+                self.to_menu()
+            elif key == pygame.K_q:
+                self.quit()
+        elif key in (pygame.K_p, pygame.K_ESCAPE, pygame.K_q):
+            self.pause()
+        elif key == pygame.K_SPACE:
+            game.hard_drop()
         elif key in ONCE:
             name, *args = ONCE[key]
             getattr(game, name)(*args)
@@ -235,25 +357,31 @@ class App:
 
     # -------------------------------------------------------------- update
     def update(self, now):
-        # ngày sau: mảnh vỡ khi xoá hàng, lưu ván khi thua (26/12), âm thanh (27/12)
+        # ngày sau: âm thanh (27/12)
         game = self.game
+        if game is None:
+            return
         game.tick(now)
         for key, due in list(self.held.items()):
             if now >= due:
                 name, *args = REPEATING[key]
                 getattr(game, name)(*args)
                 self.held[key] = now + REPEAT_RATE
+        # ngày sau: sự kiện âm thanh từ game.take_events() (27/12)
+        if game.over:
+            self.save()
 
     # ------------------------------------------------------------- drawing
     def draw(self, now):
-        # self.surf.fill((62, 88, 182))       # ngày sau: nền chuyển màu theo giao diện (phần vẽ của Phát)
+        self.buttons = []
         self.surf.blit(self.art.background, (0, 0))
-        self.draw_board(now)
-        self.draw_sides()
+        if self.game is not None:
+            self.draw_board(now)
+            self.draw_sides()
 
     def draw_board(self, now):
         game, surf = self.game, self.surf
-        board = BOARD  # ngày sau: rung khi thả mạnh (26/12)
+        board = BOARD
         pygame.draw.rect(surf, self.theme.panel, board.inflate(20, 20), border_radius=6)
         pygame.draw.rect(surf, self.theme.board, board)
         for x in range(1, WIDTH):
@@ -265,7 +393,6 @@ class App:
             return board.x + x * CELL, board.y + (y - HIDDEN) * CELL
 
         for y in range(HIDDEN, ROWS):
-            # ngày sau: hiệu ứng xoá hàng (26/12)
             for x, kind in enumerate(game.grid[y]):
                 if kind:
                     surf.blit(self.art.tile(kind), cell_pos(x, y))
@@ -309,6 +436,7 @@ class App:
 
 
 def main():
+    os.environ.setdefault('SDL_MOUSE_FOCUS_CLICKTHROUGH', '1')
     pygame.init()
     screen = pygame.display.set_mode((W, H), pygame.SCALED | pygame.RESIZABLE)
     pygame.display.set_caption('CUSSES')
@@ -321,5 +449,5 @@ def main():
             app.handle(event, now)
         app.draw(now)
         pygame.display.flip()
-        clock.tick(60)
+        clock.tick(60 if app.game and not app.game.paused else 30)
     pygame.quit()
