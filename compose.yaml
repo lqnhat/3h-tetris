@@ -7,7 +7,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:-terris}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-terris}
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:3308:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro

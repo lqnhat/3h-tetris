@@ -33,7 +33,7 @@ def run_sql(sql, args=()):
         return None
     try:
         conn = pymysql.connect(host=os.environ['TERRIS_DB_HOST'],
-                               port=int(os.environ.get('TERRIS_DB_PORT', 3306)),
+                               port=int(os.environ.get('TERRIS_DB_PORT', 3308)),
                                user=os.environ.get('TERRIS_DB_USER', 'terris'),
                                password=os.environ.get('TERRIS_DB_PASSWORD', 'terris'),
                                database=os.environ.get('TERRIS_DB_NAME', 'terris'),

@@ -61,7 +61,7 @@ docker compose down       # tắt; dữ liệu vẫn còn
 docker compose down -v    # tắt và xoá hết dữ liệu
 ```
 
-MySQL chỉ mở cổng 3306 trên máy đang chạy (`127.0.0.1`).
+MySQL chỉ mở cổng 3308 trên máy đang chạy (`127.0.0.1`).
 
 ### Chạy game với MySQL
 
@@ -80,7 +80,7 @@ $env:TERRIS_DB_HOST="127.0.0.1"; python main.py
 | Biến môi trường | Ý nghĩa | Mặc định |
 |---|---|---|
 | `TERRIS_DB_HOST` | địa chỉ MySQL; không đặt thì game không dùng database | (không có) |
-| `TERRIS_DB_PORT` | cổng | `3306` |
+| `TERRIS_DB_PORT` | cổng | `3308` |
 | `TERRIS_DB_USER` | tên đăng nhập MySQL | `terris` |
 | `TERRIS_DB_PASSWORD` | mật khẩu MySQL | `terris` |
 | `TERRIS_DB_NAME` | tên database | `terris` |
