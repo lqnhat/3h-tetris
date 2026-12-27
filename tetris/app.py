@@ -475,7 +475,7 @@ class App:
             pygame.draw.rect(self.surf, self.theme.accent if active else self.theme.grid, box, 2, border_radius=8)
             text = self.name if field == 'name' else '•' * len(self.password)
             caret = '|' if active and int(now * 2) % 2 == 0 else ''     # con trỏ nhấp nháy
-            art.text(self.surf, text + caret, (box.x + 14, box.centery), 22, anchor='midleft')
+            art.text(self.surf, text + caret, (box.x + 14, box.centery), 22, self.theme.card_text, anchor='midleft')
             self.buttons.append((box, lambda f=field: setattr(self, 'field', f)))   # bấm vào ô để gõ
         self.button('Log in', (x, 396, 336, 52), self.log_in, primary=True)
         self.button('Sign up', (x, 460, 162, 44), lambda: self.log_in(new_player=True))
@@ -521,7 +521,7 @@ class App:
             y = 178 + i * 37
             if player == self.user:                     # dòng của người đang chơi
                 pygame.draw.rect(surf, self.theme.button, (table.x + 12, y - 6, table.w - 24, 34), border_radius=6)
-            color = self.theme.accent if i < 3 else self.theme.text
+            color = self.theme.button_text if player == self.user else self.theme.accent if i < 3 else self.theme.text
             for (cx, _), value in zip(columns, (i + 1, player, f'{best:,}', games)):
                 art.text(surf, str(value), (cx, y), 20, color, i < 3)
         self.button('Back (Esc)', (W // 2 - 168, 592, 336, 48), self.close_ranking, primary=True)
