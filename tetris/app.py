@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import pygame
 
 from . import database
+from .sound import Sound
 from .game import (FLASH_TIME, HEIGHT, HIDDEN, KINDS, MAX_LEVEL, ROTATIONS, ROWS, WIDTH, Game)
 
 W, H = 960, 720
@@ -202,7 +203,7 @@ class App:
         self.surf = surface
         self.theme = THEMES[0]
         self.art = Art(self.theme)
-        # ngày sau: âm thanh (27/12)
+        self.sound = Sound()
         database.setup()
         self.user = None
         self.name, self.password, self.field = '', '', 'name'
@@ -224,7 +225,7 @@ class App:
 
     # ------------------------------------------------------------- actions
     def start(self):
-        # ngày sau: âm thanh (27/12)
+        self.sound.play('click')
         self.save()
         self.old_best = self.best
         self.game = Game(self.level, now=time.monotonic())
@@ -234,7 +235,7 @@ class App:
         self.flashing = False
 
     def to_menu(self):
-        # ngày sau: âm thanh (27/12)
+        self.sound.play('click')
         self.save()
         self.game = None
 
@@ -246,7 +247,7 @@ class App:
         return self.user is None and database.using_database()
 
     def log_in(self, new_player=False):
-        # ngày sau: âm thanh (27/12)
+        self.sound.play('click')
         action = database.register if new_player else database.login
         ok, self.notice = action(self.name, self.password)
         if ok:
@@ -255,15 +256,15 @@ class App:
             self.password = ''
 
     def log_out(self):
-        # ngày sau: âm thanh (27/12)
+        self.sound.play('click')
         self.user, self.password, self.field, self.notice = None, '', 'name', ''
 
     def open_ranking(self):
-        # ngày sau: âm thanh (27/12)
+        self.sound.play('click')
         self.rows = database.ranking()
 
     def close_ranking(self):
-        # ngày sau: âm thanh (27/12)
+        self.sound.play('click')
         self.rows = None
 
     def save(self):
@@ -275,16 +276,20 @@ class App:
         database.save_game(game.score, game.lines, game.level, self.user or 'Player')
 
     def change_level(self, step):
-        # ngày sau: âm thanh (27/12)
+        self.sound.play('click')
         self.level = max(1, min(MAX_LEVEL, self.level + step))
 
     def next_theme(self):
-        # ngày sau: âm thanh (27/12)
+        self.sound.play('click')
         self.theme = THEMES[(THEMES.index(self.theme) + 1) % len(THEMES)]
         self.art.use(self.theme)
 
+    def next_sound(self):
+        self.sound.next_mode()
+        self.sound.play('click')
+
     def pause(self):
-        # ngày sau: âm thanh (27/12)
+        self.sound.play('click')
         self.game.toggle_pause()
         self.held.clear()
 
@@ -334,6 +339,8 @@ class App:
                 self.close_ranking()
         elif key == pygame.K_t:
             self.next_theme()
+        elif key == pygame.K_n:
+            self.next_sound()
         elif game is None:
             if enter or key == pygame.K_SPACE:
                 self.start()
@@ -372,7 +379,6 @@ class App:
 
     # -------------------------------------------------------------- update
     def update(self, now):
-        # ngày sau: âm thanh (27/12)
         dt, self.last = min(0.05, now - self.last), now
         for s in self.shards:
             s['vy'] += 1500 * dt
@@ -382,6 +388,7 @@ class App:
         self.shards = [s for s in self.shards if s['life'] > 0]
         game = self.game
         if game is None:
+            self.sound.music('stop')
             return
         game.tick(now)
         for key, due in list(self.held.items()):
@@ -392,7 +399,9 @@ class App:
         if game.flash_rows and not self.flashing:
             self.break_rows()
         self.flashing = bool(game.flash_rows)
-        # ngày sau: sự kiện âm thanh từ game.take_events() (27/12)
+        for event in game.take_events():
+            self.sound.play(event)
+        self.sound.music('stop' if game.over else 'pause' if game.paused else 'play')
         if game.over:
             self.save()
 
@@ -490,7 +499,7 @@ class App:
         self.button('+', (W // 2 + 124, 308, 44, 44), lambda: self.change_level(1))
         self.button('Play', (W // 2 - 168, 376, 336, 56), self.start, primary=True)
         self.button(f'Look: {self.theme.name}', (W // 2 - 168, 444, 162, 44), self.next_theme)
-        # ngày sau: âm thanh (27/12)
+        self.button(f'Sound: {self.sound.mode.lower()}', (W // 2 + 6, 444, 162, 44), self.next_sound)
         self.button('L - Ranking', (W // 2 - 168, 500, 162, 44), self.open_ranking)
         self.button('Q - Quit', (W // 2 + 6, 500, 162, 44), self.quit)
         art.text(surf, 'Enter to play,  Left / Right for level,  Q to quit',
