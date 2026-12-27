@@ -18,17 +18,20 @@ class Sound:
         self.mode = MODES[0]
         self.state = 'stop'             # what the music is doing: 'play', 'pause' or 'stop'
         self.sounds = {}
-        self.has_music = False
+        self.track = None
+        self.channel = None
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init()
             pygame.mixer.set_num_channels(16)
+            # Dành riêng kênh 0 cho nhạc, các hiệu ứng dùng những kênh còn lại.
+            pygame.mixer.set_reserved(1)
+            self.channel = pygame.mixer.Channel(0)
             for name, volume in VOLUMES.items():
                 self.sounds[name] = pygame.mixer.Sound(os.path.join(FOLDER, name + '.wav'))
                 self.sounds[name].set_volume(volume)
-            pygame.mixer.music.load(os.path.join(FOLDER, 'music.wav'))
-            pygame.mixer.music.set_volume(MUSIC_VOLUME)
-            self.has_music = True
+            self.track = pygame.mixer.Sound(os.path.join(FOLDER, 'music.wav'))
+            self.track.set_volume(MUSIC_VOLUME)
         except (pygame.error, OSError, NotImplementedError):
             pass                        # no sound card or a missing file: play what was loaded
 
@@ -43,14 +46,17 @@ class Sound:
         """Called on every frame; only a change of state reaches the mixer."""
         if self.mode != 'On':
             state = 'stop'
-        if state == self.state or not self.has_music:
+        if self.track is None or state == self.state:
             return
         if state == 'stop':
-            pygame.mixer.music.stop()
+            self.channel.stop()
         elif state == 'pause':
-            pygame.mixer.music.pause()
+            # Bật lại âm thanh khi đang tạm dừng: chờ chơi tiếp mới phát.
+            if self.state == 'stop':
+                return
+            self.channel.pause()
         elif self.state == 'pause':
-            pygame.mixer.music.unpause()
+            self.channel.unpause()
         else:
-            pygame.mixer.music.play(loops=-1)
+            self.channel.play(self.track, loops=-1)
         self.state = state
