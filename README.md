@@ -49,6 +49,70 @@ Chỉ xoá hàng mới có điểm, và xoá càng nhiều hàng cùng lúc càn
 
 Cứ xoá được 10 hàng thì lên một level (cao nhất là 20) và khối rơi nhanh hơn.
 
+## Database
+
+Người chơi và điểm từng ván lưu trong MySQL 8.4 chạy bằng Docker. Không có MySQL game vẫn chơi được, chỉ không có đăng nhập và bảng xếp hạng.
+
+### Bật và tắt MySQL
+
+```bash
+docker compose up -d      # bật; lần đầu đợi khoảng 20 giây để MySQL tạo bảng
+docker compose down       # tắt; dữ liệu vẫn còn
+docker compose down -v    # tắt và xoá hết dữ liệu
+```
+
+MySQL chỉ mở cổng 3306 trên máy đang chạy (`127.0.0.1`).
+
+### Chạy game với MySQL
+
+Game chỉ dùng MySQL khi có biến môi trường `TERRIS_DB_HOST`:
+
+```bash
+TERRIS_DB_HOST=127.0.0.1 python main.py
+```
+
+Windows (PowerShell):
+
+```powershell
+$env:TERRIS_DB_HOST="127.0.0.1"; python main.py
+```
+
+| Biến môi trường | Ý nghĩa | Mặc định |
+|---|---|---|
+| `TERRIS_DB_HOST` | địa chỉ MySQL; không đặt thì game không dùng database | (không có) |
+| `TERRIS_DB_PORT` | cổng | `3306` |
+| `TERRIS_DB_USER` | tên đăng nhập MySQL | `terris` |
+| `TERRIS_DB_PASSWORD` | mật khẩu MySQL | `terris` |
+| `TERRIS_DB_NAME` | tên database | `terris` |
+
+Muốn đổi mật khẩu MySQL: chép `.env.example` thành `.env` và sửa trước lần bật đầu tiên, rồi khi chạy game đặt thêm `TERRIS_DB_PASSWORD` cho khớp. File `.env` không được đưa lên git.
+
+### Các bảng
+
+| Bảng | Cột |
+|---|---|
+| `players` | `id`, `name` (không trùng, tối đa 20 ký tự), `password_hash`, `created_at` |
+| `games` | `id`, `player`, `score`, `lines_cleared`, `level`, `played_at` |
+
+Hai bảng được tạo bởi `database/init.sql` khi MySQL bật lần đầu. Mật khẩu người chơi không lưu dạng chữ: cột `password_hash` chỉ chứa `muối$mã băm` (PBKDF2-SHA256, 100.000 vòng, mỗi người một muối riêng).
+
+Xem và xoá dữ liệu:
+
+```bash
+docker compose exec mysql mysql --default-character-set=utf8mb4 -uterris -pterris terris -e "SELECT * FROM games"
+docker compose exec mysql mysql -uterris -pterris terris -e "DELETE FROM games; DELETE FROM players"
+```
+
+### Khi không có MySQL
+
+| Trường hợp | Game làm gì |
+|---|---|
+| Không đặt `TERRIS_DB_HOST` | bỏ qua trang đăng nhập, lưu điểm cao nhất vào file `~/.terris_best.json` |
+| Có đặt nhưng MySQL chưa bật hoặc sai mật khẩu | in một dòng báo lỗi ra cửa sổ dòng lệnh, rồi chạy như trường hợp trên |
+| MySQL tắt giữa lúc đang chơi | ván đang chơi không bị dừng; điểm cao nhất được ghi vào file |
+
+Game chỉ thử kết nối lại khi mở lần sau. Menu luôn ghi đang lưu ở đâu: `Saved in MySQL` hoặc `No database: saving to a file`.
+
 ## Nhóm 3H
 
 | Thành viên | Phụ trách |
