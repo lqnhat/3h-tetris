@@ -1,3 +1,4 @@
+
 """Cửa sổ game (pygame-ce): khung chương trình và vòng lặp game."""
 
 import math
@@ -21,15 +22,15 @@ LEFT_X, RIGHT_X, SIDE_W = 64, 688, 208
 @dataclass(frozen=True)
 class Theme:
     name: str
-    paint: str            # how blocks are painted: 'bevel', 'neon' or 'pattern'
-    top: tuple            # background gradient, top to bottom
+    paint: str
+    top: tuple
     bottom: tuple
-    panel: tuple          # frame around the board, hold and next boxes
+    panel: tuple
     board: tuple
     grid: tuple
     text: tuple
     muted: tuple
-    accent: tuple         # main button, messages, best score
+    accent: tuple
     accent_text: tuple
     button: tuple
     button_text: tuple
@@ -38,7 +39,6 @@ class Theme:
     colors: dict
 
 
-# The colours most players know: I light blue, O yellow, T purple, S green, Z red, J blue, L orange.
 CLASSIC = Theme(
     'Classic', 'bevel', top=(62, 88, 182), bottom=(84, 116, 208), panel=(40, 52, 112),
     board=(32, 38, 72), grid=(44, 52, 92), text=(255, 255, 255), muted=(202, 214, 250),
@@ -62,13 +62,20 @@ TILES = Theme(
             'Z': (142, 70, 112), 'J': (64, 68, 78), 'L': (196, 78, 54)})
 THEMES = (CLASSIC, NEON, TILES)
 
-REPEAT_DELAY, REPEAT_RATE = 0.16, 0.04      # seconds: held key before / between repeats
+REPEAT_DELAY, REPEAT_RATE = 0.16, 0.04
 
 REPEATING = {pygame.K_LEFT: ('move', -1), pygame.K_a: ('move', -1),
              pygame.K_RIGHT: ('move', 1), pygame.K_d: ('move', 1),
              pygame.K_DOWN: ('soft_drop',), pygame.K_s: ('soft_drop',)}
-ONCE = {pygame.K_UP: ('rotate', 1), pygame.K_x: ('rotate', 1), pygame.K_w: ('rotate', 1),
-        pygame.K_z: ('rotate', -1)}         # ngày sau: phím C giữ khối (27/12)
+
+# C: giữ khối hiện tại (Hold Piece)
+ONCE = {
+    pygame.K_UP: ('rotate', 1),
+    pygame.K_x: ('rotate', 1),
+    pygame.K_w: ('rotate', 1),
+    pygame.K_z: ('rotate', -1),
+    pygame.K_c: ('hold_piece',)
+}
 
 TITLE, TITLE_KINDS = 'CUSSES', 'LOTZIS'
 FONT = {'C': (' ###', '#   ', '#   ', '#   ', ' ###'),
@@ -112,7 +119,7 @@ def paint_neon(s, kind, base, n):
     dark = (4, 8, 20)
     s.fill(mix(dark, base, .12))
     steps = 8
-    for i in range(steps):                      # glow fades towards the middle
+    for i in range(steps):
         inset = n * (.08 + .035 * i)
         pygame.draw.rect(s, mix(dark, base, .62 * (1 - i / steps) + .12),
                          (inset, inset, n - 2 * inset, n - 2 * inset))
@@ -211,14 +218,14 @@ class App:
         self.rows = None
         self.best = database.load_best()
         self.level = 1
-        self.game = None                 # None = menu
+        self.game = None
         self.old_best = self.best
         self.recorded = False
-        self.held = {}                   # key -> time of its next repeat
+        self.held = {}
         self.shards = []
         self.shake_until = 0.0
         self.flashing = False
-        self.buttons = []                # (rect, action)
+        self.buttons = []
         self.mouse = (-1, -1)
         self.running = True
         self.last = time.monotonic()
@@ -474,9 +481,9 @@ class App:
             pygame.draw.rect(self.surf, self.theme.board, box, border_radius=8)
             pygame.draw.rect(self.surf, self.theme.accent if active else self.theme.grid, box, 2, border_radius=8)
             text = self.name if field == 'name' else '•' * len(self.password)
-            caret = '|' if active and int(now * 2) % 2 == 0 else ''     # con trỏ nhấp nháy
+            caret = '|' if active and int(now * 2) % 2 == 0 else ''
             art.text(self.surf, text + caret, (box.x + 14, box.centery), 22, anchor='midleft')
-            self.buttons.append((box, lambda f=field: setattr(self, 'field', f)))   # bấm vào ô để gõ
+            self.buttons.append((box, lambda f=field: setattr(self, 'field', f)))
         self.button('Log in', (x, 396, 336, 52), self.log_in, primary=True)
         self.button('Sign up', (x, 460, 162, 44), lambda: self.log_in(new_player=True))
         self.button('Esc - Quit', (x + 174, 460, 162, 44), self.quit)
@@ -519,7 +526,7 @@ class App:
             art.text(surf, text, (W // 2, 300), 20, self.theme.muted, anchor='center')
         for i, (player, best, games) in enumerate(self.rows):
             y = 178 + i * 37
-            if player == self.user:                     # dòng của người đang chơi
+            if player == self.user:
                 pygame.draw.rect(surf, self.theme.button, (table.x + 12, y - 6, table.w - 24, 34), border_radius=6)
             color = self.theme.accent if i < 3 else self.theme.text
             for (cx, _), value in zip(columns, (i + 1, player, f'{best:,}', games)):
@@ -542,7 +549,7 @@ class App:
             return board.x + x * CELL, board.y + (y - HIDDEN) * CELL
 
         for y in range(HIDDEN, ROWS):
-            if y in game.flash_rows:                # full rows shrink away while the shards fly
+            if y in game.flash_rows:
                 left = max(0.0, (game.flash_until - game.now) / FLASH_TIME)
                 h = int(CELL * min(1.0, left))
                 pygame.draw.rect(surf, self.theme.accent, (board.x, cell_pos(0, y)[1] + (CELL - h) // 2, board.w, h))
@@ -564,10 +571,13 @@ class App:
 
     def draw_sides(self):
         art, surf, game = self.art, self.surf, self.game
+
+        # Hold Piece: hiển thị khối đã giữ
         art.text(surf, 'Hold', (LEFT_X, 40), 20, self.theme.muted)
         pygame.draw.rect(surf, self.theme.panel, (LEFT_X, 70, SIDE_W, 96), border_radius=4)
         if game.hold:
-            art.piece(surf, game.hold, (LEFT_X + SIDE_W // 2, 118), 28, 255 if game.can_hold else 90)
+            art.piece(surf, game.hold, (LEFT_X + SIDE_W // 2, 118), 28,
+                      255 if game.can_hold else 90)
 
         art.text(surf, 'Score', (LEFT_X, 200), 20, self.theme.muted)
         art.text(surf, f'{game.score:,}', (LEFT_X, 222), 46, bold=True)
@@ -600,7 +610,7 @@ class App:
         shade = pygame.Surface((W, H), pygame.SRCALPHA)
         shade.fill((*self.theme.panel, 170))
         self.surf.blit(shade, (0, 0))
-        self.buttons = []                           # what is behind the card is not clickable
+        self.buttons = []
         height = 104 + 32 * len(lines) + 56 * len(choices)
         card = pygame.Rect(0, 0, 288, height)
         card.center = BOARD.center
@@ -620,7 +630,7 @@ def main():
     pygame.init()
     screen = pygame.display.set_mode((W, H), pygame.SCALED | pygame.RESIZABLE)
     pygame.display.set_caption('CUSSES')
-    pygame.key.set_repeat()                         # off: App does its own, faster key repeat
+    pygame.key.set_repeat()
     app, clock = App(screen), pygame.time.Clock()
     while app.running:
         now = time.monotonic()
