@@ -68,7 +68,7 @@ REPEATING = {pygame.K_LEFT: ('move', -1), pygame.K_a: ('move', -1),
              pygame.K_RIGHT: ('move', 1), pygame.K_d: ('move', 1),
              pygame.K_DOWN: ('soft_drop',), pygame.K_s: ('soft_drop',)}
 ONCE = {pygame.K_UP: ('rotate', 1), pygame.K_x: ('rotate', 1), pygame.K_w: ('rotate', 1),
-        pygame.K_z: ('rotate', -1)}         # ngày sau: phím C giữ khối (27/12)
+        pygame.K_z: ('rotate', -1), pygame.K_c: ('hold_piece',)}
 
 TITLE, TITLE_KINDS = 'CUSSES', 'LOTZIS'
 FONT = {'C': (' ###', '#   ', '#   ', '#   ', ' ###'),

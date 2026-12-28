@@ -10,6 +10,21 @@ Game xếp khối viết bằng Python, chơi trong cửa sổ trên máy tính.
 - Nhạc nền và hiệu ứng âm thanh.
 - Đăng ký, đăng nhập, lưu từng ván và bảng xếp hạng 10 người điểm cao nhất.
 
+## Cài đặt và chạy
+
+Cần Python 3.10 trở lên.
+
+```bash
+git clone https://github.com/lqnhat/3h-tetris.git
+cd 3h-tetris
+python3 -m venv venv              # Windows: python -m venv venv
+source venv/bin/activate          # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+
+Không có MySQL vẫn chơi được. Muốn đăng nhập và có bảng xếp hạng thì xem mục [Database](#database).
+
 ## Phím
 
 Khi đang chơi:
