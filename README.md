@@ -1,4 +1,4 @@
-# CUSSES
+# 3H-TETRIS
 
 Game xếp khối viết bằng Python, chơi trong cửa sổ trên máy tính. Người chơi đăng ký, đăng nhập, và điểm từng ván được lưu trong MySQL để xếp hạng.
 
@@ -80,27 +80,27 @@ MySQL chỉ mở cổng 3308 trên máy đang chạy (`127.0.0.1`).
 
 ### Chạy game với MySQL
 
-Game chỉ dùng MySQL khi có biến môi trường `TERRIS_DB_HOST`:
+Game chỉ dùng MySQL khi có biến môi trường `TETRIS_DB_HOST`:
 
 ```bash
-TERRIS_DB_HOST=127.0.0.1 python main.py
+TETRIS_DB_HOST=127.0.0.1 python main.py
 ```
 
 Windows (PowerShell):
 
 ```powershell
-$env:TERRIS_DB_HOST="127.0.0.1"; python main.py
+$env:TETRIS_DB_HOST="127.0.0.1"; python main.py
 ```
 
 | Biến môi trường | Ý nghĩa | Mặc định |
 |---|---|---|
-| `TERRIS_DB_HOST` | địa chỉ MySQL; không đặt thì game không dùng database | (không có) |
-| `TERRIS_DB_PORT` | cổng | `3308` |
-| `TERRIS_DB_USER` | tên đăng nhập MySQL | `terris` |
-| `TERRIS_DB_PASSWORD` | mật khẩu MySQL | `terris` |
-| `TERRIS_DB_NAME` | tên database | `terris` |
+| `TETRIS_DB_HOST` | địa chỉ MySQL; không đặt thì game không dùng database | (không có) |
+| `TETRIS_DB_PORT` | cổng | `3308` |
+| `TETRIS_DB_USER` | tên đăng nhập MySQL | `tetris` |
+| `TETRIS_DB_PASSWORD` | mật khẩu MySQL | `tetris` |
+| `TETRIS_DB_NAME` | tên database | `tetris` |
 
-Muốn đổi mật khẩu MySQL: chép `.env.example` thành `.env` và sửa trước lần bật đầu tiên, rồi khi chạy game đặt thêm `TERRIS_DB_PASSWORD` cho khớp. File `.env` không được đưa lên git.
+Muốn đổi mật khẩu MySQL: chép `.env.example` thành `.env` và sửa trước lần bật đầu tiên, rồi khi chạy game đặt thêm `TETRIS_DB_PASSWORD` cho khớp. File `.env` không được đưa lên git.
 
 ### Các bảng
 
@@ -114,15 +114,15 @@ Hai bảng được tạo bởi `database/init.sql` khi MySQL bật lần đầu
 Xem và xoá dữ liệu:
 
 ```bash
-docker compose exec mysql mysql --default-character-set=utf8mb4 -uterris -pterris terris -e "SELECT * FROM games"
-docker compose exec mysql mysql -uterris -pterris terris -e "DELETE FROM games; DELETE FROM players"
+docker compose exec mysql mysql --default-character-set=utf8mb4 -utetris -ptetris tetris -e "SELECT * FROM games"
+docker compose exec mysql mysql -utetris -ptetris tetris -e "DELETE FROM games; DELETE FROM players"
 ```
 
 ### Khi không có MySQL
 
 | Trường hợp | Game làm gì |
 |---|---|
-| Không đặt `TERRIS_DB_HOST` | bỏ qua trang đăng nhập, lưu điểm cao nhất vào file `~/.terris_best.json` |
+| Không đặt `TETRIS_DB_HOST` | bỏ qua trang đăng nhập, lưu điểm cao nhất vào file `~/.3h-tetris_best.json` |
 | Có đặt nhưng MySQL chưa bật hoặc sai mật khẩu | in một dòng báo lỗi ra cửa sổ dòng lệnh, rồi chạy như trường hợp trên |
 | MySQL tắt giữa lúc đang chơi | ván đang chơi không bị dừng; điểm cao nhất được ghi vào file |
 

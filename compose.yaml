@@ -2,10 +2,10 @@ services:
   mysql:
     image: mysql:8.4
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-terris-root}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-terris}
-      MYSQL_USER: ${MYSQL_USER:-terris}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-terris}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-tetris-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-tetris}
+      MYSQL_USER: ${MYSQL_USER:-tetris}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tetris}
     ports:
       - "127.0.0.1:3308:3306"
     volumes:

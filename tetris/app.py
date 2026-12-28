@@ -70,11 +70,15 @@ REPEATING = {pygame.K_LEFT: ('move', -1), pygame.K_a: ('move', -1),
 ONCE = {pygame.K_UP: ('rotate', 1), pygame.K_x: ('rotate', 1), pygame.K_w: ('rotate', 1),
         pygame.K_z: ('rotate', -1), pygame.K_c: ('hold_piece',)}
 
-TITLE, TITLE_KINDS = 'CUSSES', 'LOTZIS'
-FONT = {'C': (' ###', '#   ', '#   ', '#   ', ' ###'),
-        'U': ('#  #', '#  #', '#  #', '#  #', ' ## '),
-        'S': (' ###', '#   ', ' ## ', '   #', '### '),
-        'E': ('####', '#   ', '### ', '#   ', '####')}
+TITLE, TITLE_KINDS = '3H-TETRIS', 'LOTZISLOT'
+FONT = {'3': ('### ', '   #', ' ## ', '   #', '### '),
+        'H': ('#  #', '#  #', '####', '#  #', '#  #'),
+        '-': ('  ', '  ', '##', '  ', '  '),
+        'T': ('###', ' # ', ' # ', ' # ', ' # '),
+        'E': ('####', '#   ', '### ', '#   ', '####'),
+        'R': ('### ', '#  #', '### ', '# # ', '#  #'),
+        'I': ('###', ' # ', ' # ', ' # ', '###'),
+        'S': (' ###', '#   ', ' ## ', '   #', '### ')}
 
 KEY_HELP = (('Left / Right', 'move'), ('Down', 'soft drop'), ('Up / X', 'rotate'), ('Z', 'rotate back'),
             ('Space', 'hard drop'), ('C', 'hold'), ('P / Esc / Q', 'pause'), ('T', 'change look'), ('N', 'sound'))
@@ -449,13 +453,14 @@ class App:
         self.buttons.append((rect, action))
 
     def draw_title(self, top):
-        size = 24
-        left = (W - (len(TITLE) * 5 - 1) * size) // 2
-        for i, (letter, kind) in enumerate(zip(TITLE, TITLE_KINDS)):
+        size = 22
+        left = (W - (sum(len(FONT[letter][0]) + 1 for letter in TITLE) - 1) * size) // 2
+        for letter, kind in zip(TITLE, TITLE_KINDS):
             for y, bits in enumerate(FONT[letter]):
                 for x, bit in enumerate(bits):
                     if bit == '#':
-                        self.surf.blit(self.art.tile(kind, size), (left + (i * 5 + x) * size, top + y * size))
+                        self.surf.blit(self.art.tile(kind, size), (left + x * size, top + y * size))
+            left += (len(FONT[letter][0]) + 1) * size
 
     def draw_floor(self):
         """A tiled floor along the bottom of the wall."""
@@ -619,7 +624,7 @@ def main():
     os.environ.setdefault('SDL_MOUSE_FOCUS_CLICKTHROUGH', '1')
     pygame.init()
     screen = pygame.display.set_mode((W, H), pygame.SCALED | pygame.RESIZABLE)
-    pygame.display.set_caption('CUSSES')
+    pygame.display.set_caption('3H-TETRIS')
     pygame.key.set_repeat()                         # off: App does its own, faster key repeat
     app, clock = App(screen), pygame.time.Clock()
     while app.running:
