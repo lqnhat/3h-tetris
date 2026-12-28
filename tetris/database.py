@@ -2,11 +2,11 @@
 
 Có MySQL thì người chơi nằm trong bảng `players`, mỗi ván là một dòng trong bảng `games`
 (tạo bởi database/init.sql, hoặc bởi setup() nếu volume MySQL tạo từ trước khi có bảng).
-Không có MySQL thì chỉ lưu điểm cao nhất vào file ~/.terris_best.json, để game không bao giờ dừng vì lỗi lưu.
+Không có MySQL thì chỉ lưu điểm cao nhất vào file ~/.3h-tetris_best.json, để game không bao giờ dừng vì lỗi lưu.
 
 Game tìm MySQL qua biến môi trường:
-    TERRIS_DB_HOST (không đặt = không dùng database), TERRIS_DB_PORT, TERRIS_DB_USER,
-    TERRIS_DB_PASSWORD, TERRIS_DB_NAME
+    TETRIS_DB_HOST (không đặt = không dùng database), TETRIS_DB_PORT, TETRIS_DB_USER,
+    TETRIS_DB_PASSWORD, TETRIS_DB_NAME
 """
 
 import hashlib
@@ -18,12 +18,12 @@ try:
 except ImportError:
     pymysql = None
 
-PATH = os.path.join(os.path.expanduser('~'), '.terris_best.json')
+PATH = os.path.join(os.path.expanduser('~'), '.3h-tetris_best.json')
 db_ok = True
 
 
 def using_database():
-    return db_ok and pymysql is not None and bool(os.environ.get('TERRIS_DB_HOST'))
+    return db_ok and pymysql is not None and bool(os.environ.get('TETRIS_DB_HOST'))
 
 
 def run_sql(sql, args=()):
@@ -32,11 +32,11 @@ def run_sql(sql, args=()):
     if not using_database():
         return None
     try:
-        conn = pymysql.connect(host=os.environ['TERRIS_DB_HOST'],
-                               port=int(os.environ.get('TERRIS_DB_PORT', 3308)),
-                               user=os.environ.get('TERRIS_DB_USER', 'terris'),
-                               password=os.environ.get('TERRIS_DB_PASSWORD', 'terris'),
-                               database=os.environ.get('TERRIS_DB_NAME', 'terris'),
+        conn = pymysql.connect(host=os.environ['TETRIS_DB_HOST'],
+                               port=int(os.environ.get('TETRIS_DB_PORT', 3308)),
+                               user=os.environ.get('TETRIS_DB_USER', 'tetris'),
+                               password=os.environ.get('TETRIS_DB_PASSWORD', 'tetris'),
+                               database=os.environ.get('TETRIS_DB_NAME', 'tetris'),
                                charset='utf8mb4', autocommit=True, connect_timeout=2)
         with conn, conn.cursor() as cur:
             cur.execute(sql, args)
